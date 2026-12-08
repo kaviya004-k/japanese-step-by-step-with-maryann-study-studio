@@ -1,11 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
-import { LogIn, ShieldCheck, BookOpen, Sparkles, AlertCircle } from 'lucide-react';
-import { loginWithGoogle, loginWithDev } from '../utils/api';
+import {
+  LogIn,
+  UserPlus,
+  ShieldCheck,
+  BookOpen,
+  Sparkles,
+  AlertCircle,
+  Eye,
+  EyeOff,
+} from 'lucide-react';
+import { loginWithGoogle, loginWithEmail, registerWithEmail } from '../utils/api';
 
 export default function LoginPage({ authConfig, onAuthenticated }) {
   const googleBtnRef = useRef(null);
-  const [email, setEmail] = useState('');
+  const [mode, setMode] = useState('login'); // 'login' | 'register'
   const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -66,12 +78,15 @@ export default function LoginPage({ authConfig, onAuthenticated }) {
     };
   }, [clientId, onAuthenticated]);
 
-  const handleDevSubmit = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError('');
     setLoading(true);
     try {
-      const session = await loginWithDev({ email, name });
+      const session =
+        mode === 'register'
+          ? await registerWithEmail({ name, email, password })
+          : await loginWithEmail({ email, password });
       onAuthenticated(session);
     } catch (err) {
       setError(err.message || 'Unable to sign in.');
@@ -101,9 +116,9 @@ export default function LoginPage({ authConfig, onAuthenticated }) {
             Japanese Step-by-Step with Maryann Study Studio
           </h1>
           <p className="hero-text" style={{ marginBottom: '1.5rem' }}>
-            Sign in to save your Kana mastery, Vocabulary flashcards, Kanji notes,
-            XP, and quiz results permanently to your account. Pick up right where you
-            left off on every visit.
+            Sign in with your Gmail or email account to save your Kana mastery,
+            Vocabulary flashcards, Kanji notes, XP, and quiz results permanently.
+            Pick up right where you left off on every visit.
           </p>
 
           <div className="login-highlights">
@@ -117,20 +132,47 @@ export default function LoginPage({ authConfig, onAuthenticated }) {
             </div>
             <div className="login-highlight-item">
               <ShieldCheck size={17} color="var(--indigo)" />
-              <span>Progress saved securely per account in the backend database</span>
+              <span>Real user accounts with saved study progress</span>
             </div>
           </div>
         </section>
 
         <section className="card login-card">
-          <div style={{ marginBottom: '1.25rem' }}>
+          <div style={{ marginBottom: '1.1rem' }}>
             <span className="badge badge-vermilion">Welcome • ようこそ</span>
             <h2 style={{ margin: '0.6rem 0 0.25rem', fontSize: '1.55rem' }}>
-              Sign in to continue
+              {mode === 'login' ? 'Sign in to continue' : 'Create your account'}
             </h2>
-            <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--ink-secondary)' }}>
-              Use your Google account to sync and keep all study progress.
+            <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--ink-secondary)' }}>
+              {mode === 'login'
+                ? 'Log in with your Gmail / email and password to load your saved progress.'
+                : 'Sign up with your Gmail / email and a password so your study progress is saved.'}
             </p>
+          </div>
+
+          <div className="pill-group" style={{ width: '100%', marginBottom: '1rem' }}>
+            <button
+              type="button"
+              className={`pill-btn ${mode === 'login' ? 'active' : ''}`}
+              style={{ flex: 1 }}
+              onClick={() => {
+                setMode('login');
+                setError('');
+              }}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              className={`pill-btn ${mode === 'register' ? 'active' : ''}`}
+              style={{ flex: 1 }}
+              onClick={() => {
+                setMode('register');
+                setError('');
+              }}
+            >
+              Create Account
+            </button>
           </div>
 
           {error && (
@@ -140,95 +182,95 @@ export default function LoginPage({ authConfig, onAuthenticated }) {
             </div>
           )}
 
-          {clientId ? (
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.65rem' }}>
-              <div ref={googleBtnRef} style={{ minHeight: '44px' }} />
-              <span style={{ fontSize: '0.78rem', color: 'var(--ink-muted)' }}>
-                Verified by Google Identity Services
-              </span>
-            </div>
-          ) : (
-            <div className="google-pending-box">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', fontWeight: 600 }}>
-                <GoogleMark />
-                <span>Google Sign-In Ready for Client ID</span>
-              </div>
-              <p style={{ margin: '0.45rem 0 0', fontSize: '0.82rem', color: 'var(--ink-secondary)' }}>
-                Add your <code>GOOGLE_CLIENT_ID</code> to <code>.env</code> (see{' '}
-                <code>GOOGLE_OAUTH_SETUP.md</code>) to activate the live Google account
-                button here.
-              </p>
-            </div>
-          )}
-
-          {authConfig?.devAuthEnabled === true && (
+          {clientId && (
             <>
-              <div className="divider-label">
-                <span>{clientId ? 'Or use local test login' : 'Local test login (saves to SQLite)'}</span>
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.4rem' }}>
+                <div ref={googleBtnRef} style={{ minHeight: '44px' }} />
               </div>
-
-              <form onSubmit={handleDevSubmit} className="login-form">
-                <label className="field-label">
-                  <span>Full Name</span>
-                  <input
-                    type="text"
-                    className="field-input"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="e.g. Maryann"
-                    required
-                  />
-                </label>
-
-                <label className="field-label">
-                  <span>Email Address</span>
-                  <input
-                    type="email"
-                    className="field-input"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="you@gmail.com"
-                    required
-                  />
-                </label>
-
-                <button
-                  type="submit"
-                  className="btn-primary"
-                  disabled={loading}
-                  style={{ width: '100%', marginTop: '0.35rem' }}
-                >
-                  <LogIn size={16} />
-                  {loading ? 'Signing in…' : 'Sign in & Save Progress'}
-                </button>
-              </form>
+              <div className="divider-label">
+                <span>or with email &amp; password</span>
+              </div>
             </>
           )}
+
+          <form onSubmit={handleSubmit} className="login-form">
+            {mode === 'register' && (
+              <label className="field-label">
+                <span>Your Name</span>
+                <input
+                  type="text"
+                  className="field-input"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="e.g. Maryann"
+                  required
+                />
+              </label>
+            )}
+
+            <label className="field-label">
+              <span>Gmail / Email Address</span>
+              <input
+                type="email"
+                className="field-input"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@gmail.com"
+                autoComplete="email"
+                required
+              />
+            </label>
+
+            <label className="field-label">
+              <span>Password</span>
+              <div style={{ position: 'relative' }}>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  className="field-input"
+                  style={{ paddingRight: '2.5rem' }}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder={mode === 'register' ? 'At least 6 characters' : 'Enter your password'}
+                  minLength={6}
+                  autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((s) => !s)}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  style={{
+                    position: 'absolute',
+                    right: '0.6rem',
+                    top: '50%',
+                    transform: 'translateY(-50%)',
+                    color: 'var(--ink-muted)',
+                    display: 'grid',
+                    placeItems: 'center',
+                    padding: '0.2rem',
+                  }}
+                >
+                  {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                </button>
+              </div>
+            </label>
+
+            <button
+              type="submit"
+              className="btn-primary"
+              disabled={loading}
+              style={{ width: '100%', marginTop: '0.4rem' }}
+            >
+              {mode === 'register' ? <UserPlus size={16} /> : <LogIn size={16} />}
+              {loading
+                ? 'Please wait…'
+                : mode === 'register'
+                ? 'Create Account & Start Studying'
+                : 'Sign In'}
+            </button>
+          </form>
         </section>
       </div>
     </div>
-  );
-}
-
-function GoogleMark() {
-  return (
-    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
-      <path
-        fill="#4285F4"
-        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
-      />
-    </svg>
   );
 }

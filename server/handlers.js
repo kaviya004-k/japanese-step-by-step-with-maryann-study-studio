@@ -4,6 +4,9 @@ import path from 'node:path';
 import {
   upsertUser,
   getUserById,
+  getUserAuthByEmail,
+  createEmailUser,
+  touchUserLogin,
   getProgress,
   saveProgress,
   resetProgress,
@@ -13,6 +16,8 @@ import {
   createSessionToken,
   verifyGoogleCredential,
   verifySessionToken,
+  hashPassword,
+  verifyPassword,
 } from './auth.js';
 
 function isDevAuthAllowed() {
@@ -89,6 +94,68 @@ export async function handleGoogleAuth(req, res) {
       error: 'Google sign-in verification failed. Check GOOGLE_CLIENT_ID and try again.',
     });
   }
+}
+
+export async function handleRegister(req, res) {
+  if (req.method && req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const body = await getJsonBody(req);
+  const email = String(body?.email || '').trim().toLowerCase();
+  const name = String(body?.name || '').trim();
+  const password = String(body?.password || '');
+
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return res.status(400).json({ error: 'Please enter a valid Gmail or email address.' });
+  }
+  if (password.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+  }
+
+  const existing = await getUserAuthByEmail(email);
+  if (existing) {
+    return res.status(409).json({
+      error: 'An account with this email already exists. Please sign in instead.',
+    });
+  }
+
+  const user = await createEmailUser({
+    id: `email:${crypto.randomUUID()}`,
+    email,
+    name: name || email.split('@')[0],
+    passwordHash: hashPassword(password),
+  });
+  const progress = await getProgress(user.id);
+  const token = createSessionToken(user);
+
+  return res.status(201).json({ token, user, progress });
+}
+
+export async function handleLogin(req, res) {
+  if (req.method && req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const body = await getJsonBody(req);
+  const email = String(body?.email || '').trim().toLowerCase();
+  const password = String(body?.password || '');
+
+  if (!email || !password) {
+    return res.status(400).json({ error: 'Please enter both email and password.' });
+  }
+
+  const found = await getUserAuthByEmail(email);
+  if (!found || !verifyPassword(password, found.passwordHash)) {
+    return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+
+  await touchUserLogin(found.id);
+  const user = await getUserById(found.id);
+  const progress = await getProgress(user.id);
+  const token = createSessionToken(user);
+
+  return res.status(200).json({ token, user, progress });
 }
 
 export async function handleDevAuth(req, res) {

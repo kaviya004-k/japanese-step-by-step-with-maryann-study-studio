@@ -308,7 +308,10 @@ export default function App() {
       </main>
 
       <footer className="footer">
-        Japanese Step-by-Step with Maryann Study Studio • Signed in as {user.email} • Progress saved to database
+        Japanese Step-by-Step with Maryann Study Studio • Signed in as {user.email} •{' '}
+        {typeof window !== 'undefined' && window.location.protocol === 'file:'
+          ? 'Progress saved locally in browser'
+          : 'Progress saved to database'}
       </footer>
     </div>
   );

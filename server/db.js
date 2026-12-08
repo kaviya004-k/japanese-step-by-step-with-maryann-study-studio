@@ -28,10 +28,12 @@ async function ensurePgSchema() {
           name TEXT NOT NULL,
           avatar_url TEXT DEFAULT '',
           auth_provider TEXT NOT NULL DEFAULT 'google',
+          password_hash TEXT DEFAULT '',
           created_at TEXT NOT NULL,
           last_login_at TEXT NOT NULL
         )
       `;
+      await sql`ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT DEFAULT ''`;
       await sql`
         CREATE TABLE IF NOT EXISTS user_progress (
           user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -73,6 +75,7 @@ async function getSqliteDb() {
           name TEXT NOT NULL,
           avatar_url TEXT DEFAULT '',
           auth_provider TEXT NOT NULL DEFAULT 'google',
+          password_hash TEXT DEFAULT '',
           created_at TEXT NOT NULL,
           last_login_at TEXT NOT NULL
         );
@@ -90,6 +93,10 @@ async function getSqliteDb() {
           updated_at TEXT NOT NULL
         );
       `);
+      const cols = db.prepare('PRAGMA table_info(users)').all();
+      if (!cols.some((c) => c.name === 'password_hash')) {
+        db.exec("ALTER TABLE users ADD COLUMN password_hash TEXT DEFAULT ''");
+      }
       return db;
     })();
   }
@@ -179,6 +186,70 @@ function sanitizeProgressInput(progress) {
     showRomaji: progress.showRomaji !== false,
     quizHistory: Array.isArray(progress.quizHistory) ? progress.quizHistory.slice(0, 30) : [],
   };
+}
+
+export async function getUserAuthByEmail(email) {
+  if (getPostgresUrl()) {
+    await ensurePgSchema();
+    const sql = getPgClient();
+    const rows = await sql`
+      SELECT id, email, name, avatar_url, auth_provider, password_hash, created_at, last_login_at
+      FROM users WHERE email = ${email}
+    `;
+    if (!rows[0]) return null;
+    return {
+      ...formatUserRow(rows[0]),
+      passwordHash: rows[0].password_hash || '',
+    };
+  }
+
+  const db = await getSqliteDb();
+  const row = db
+    .prepare(
+      'SELECT id, email, name, avatar_url, auth_provider, password_hash, created_at, last_login_at FROM users WHERE email = ?'
+    )
+    .get(email);
+  if (!row) return null;
+  return {
+    ...formatUserRow(row),
+    passwordHash: row.password_hash || '',
+  };
+}
+
+export async function createEmailUser({ id, email, name, passwordHash }) {
+  const now = new Date().toISOString();
+
+  if (getPostgresUrl()) {
+    await ensurePgSchema();
+    const sql = getPgClient();
+    await sql`
+      INSERT INTO users (id, email, name, avatar_url, auth_provider, password_hash, created_at, last_login_at)
+      VALUES (${id}, ${email}, ${name}, '', 'email', ${passwordHash}, ${now}, ${now})
+    `;
+    await ensureProgressRow(id);
+    return getUserById(id);
+  }
+
+  const db = await getSqliteDb();
+  db.prepare(
+    `INSERT INTO users (id, email, name, avatar_url, auth_provider, password_hash, created_at, last_login_at)
+     VALUES (?, ?, ?, '', 'email', ?, ?, ?)`
+  ).run(id, email, name, passwordHash, now, now);
+
+  await ensureProgressRow(id);
+  return getUserById(id);
+}
+
+export async function touchUserLogin(id) {
+  const now = new Date().toISOString();
+  if (getPostgresUrl()) {
+    await ensurePgSchema();
+    const sql = getPgClient();
+    await sql`UPDATE users SET last_login_at = ${now} WHERE id = ${id}`;
+    return;
+  }
+  const db = await getSqliteDb();
+  db.prepare('UPDATE users SET last_login_at = ? WHERE id = ?').run(now, id);
 }
 
 export async function getUserById(id) {

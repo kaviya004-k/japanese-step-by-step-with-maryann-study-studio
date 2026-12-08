@@ -9,6 +9,7 @@
     "server": "node server/index.js",
     "start": "node server/index.js",
     "build": "vite build",
+    "build:html": "vite build --config vite.config.singlefile.js",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -24,6 +25,7 @@
   "devDependencies": {
     "@vitejs/plugin-react": "^4.5.2",
     "concurrently": "^9.1.2",
-    "vite": "^6.3.5"
+    "vite": "^6.3.5",
+    "vite-plugin-singlefile": "^2.3.4"
   }
 }

@@ -7,6 +7,8 @@ import {
   handleHealth,
   handleAuthConfig,
   handleGoogleAuth,
+  handleRegister,
+  handleLogin,
   handleDevAuth,
   handleGetMe,
   handleSaveProgress,
@@ -35,6 +37,8 @@ app.use(express.json({ limit: '1mb' }));
 app.get('/api/health', handleHealth);
 app.get('/api/auth/config', handleAuthConfig);
 app.post('/api/auth/google', handleGoogleAuth);
+app.post('/api/auth/register', handleRegister);
+app.post('/api/auth/login', handleLogin);
 app.post('/api/auth/dev', handleDevAuth);
 app.get('/api/me', handleGetMe);
 app.put('/api/progress', handleSaveProgress);

@@ -38,12 +38,16 @@ function fallbackSpeechSynthesis(text, rate = 0.9) {
 
 /**
  * Play Japanese pronunciation via backend cached TTS audio (/api/tts),
- * falling back to browser Web Speech API if unavailable.
+ * falling back to browser Web Speech API when offline or opened as file://.
  */
 export function speakJapanese(text, rate = 1.0) {
   const clean = String(text || '').trim();
   if (typeof window === 'undefined' || !clean) {
     return false;
+  }
+
+  if (window.location.protocol === 'file:') {
+    return fallbackSpeechSynthesis(clean, rate);
   }
 
   try {
