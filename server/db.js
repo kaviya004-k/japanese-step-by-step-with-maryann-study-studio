@@ -7,7 +7,17 @@ let pgClient = null;
 let pgSchemaPromise = null;
 
 function getPostgresUrl() {
-  return process.env.DATABASE_URL || process.env.POSTGRES_URL || '';
+  const raw =
+    process.env.DATABASE_URL ||
+    process.env.POSTGRES_URL ||
+    process.env.POSTGRES_PRISMA_URL ||
+    process.env.DATABASE_URL_UNPOOLED ||
+    '';
+  return String(raw)
+    .trim()
+    .replace(/^psql\s+/i, '')
+    .replace(/^['"]|['"]$/g, '')
+    .trim();
 }
 
 function getPgClient() {
@@ -57,6 +67,13 @@ async function ensurePgSchema() {
 }
 
 async function getSqliteDb() {
+  if (process.env.VERCEL) {
+    const err = new Error(
+      'Database is not configured on Vercel yet. Add DATABASE_URL (from Neon) in Vercel → Settings → Environment Variables, then click Redeploy.'
+    );
+    err.statusCode = 503;
+    throw err;
+  }
   if (!sqliteDbPromise) {
     sqliteDbPromise = (async () => {
       const { DatabaseSync } = await import('node:sqlite');

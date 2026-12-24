@@ -100,62 +100,74 @@ export async function handleRegister(req, res) {
   if (req.method && req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
+  try {
+    const body = await getJsonBody(req);
+    const email = String(body?.email || '').trim().toLowerCase();
+    const name = String(body?.name || '').trim();
+    const password = String(body?.password || '');
 
-  const body = await getJsonBody(req);
-  const email = String(body?.email || '').trim().toLowerCase();
-  const name = String(body?.name || '').trim();
-  const password = String(body?.password || '');
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({ error: 'Please enter a valid Gmail or email address.' });
+    }
+    if (password.length < 6) {
+      return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
+    }
 
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(400).json({ error: 'Please enter a valid Gmail or email address.' });
-  }
-  if (password.length < 6) {
-    return res.status(400).json({ error: 'Password must be at least 6 characters long.' });
-  }
+    const existing = await getUserAuthByEmail(email);
+    if (existing) {
+      return res.status(409).json({
+        error: 'An account with this email already exists. Please sign in instead.',
+      });
+    }
 
-  const existing = await getUserAuthByEmail(email);
-  if (existing) {
-    return res.status(409).json({
-      error: 'An account with this email already exists. Please sign in instead.',
+    const user = await createEmailUser({
+      id: `email:${crypto.randomUUID()}`,
+      email,
+      name: name || email.split('@')[0],
+      passwordHash: hashPassword(password),
+    });
+    const progress = await getProgress(user.id);
+    const token = createSessionToken(user);
+
+    return res.status(201).json({ token, user, progress });
+  } catch (err) {
+    console.error('Register error:', err);
+    return res.status(err.statusCode || 500).json({
+      error: err.message || 'Server error while creating account.',
     });
   }
-
-  const user = await createEmailUser({
-    id: `email:${crypto.randomUUID()}`,
-    email,
-    name: name || email.split('@')[0],
-    passwordHash: hashPassword(password),
-  });
-  const progress = await getProgress(user.id);
-  const token = createSessionToken(user);
-
-  return res.status(201).json({ token, user, progress });
 }
 
 export async function handleLogin(req, res) {
   if (req.method && req.method !== 'POST') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
+  try {
+    const body = await getJsonBody(req);
+    const email = String(body?.email || '').trim().toLowerCase();
+    const password = String(body?.password || '');
 
-  const body = await getJsonBody(req);
-  const email = String(body?.email || '').trim().toLowerCase();
-  const password = String(body?.password || '');
+    if (!email || !password) {
+      return res.status(400).json({ error: 'Please enter both email and password.' });
+    }
 
-  if (!email || !password) {
-    return res.status(400).json({ error: 'Please enter both email and password.' });
+    const found = await getUserAuthByEmail(email);
+    if (!found || !verifyPassword(password, found.passwordHash)) {
+      return res.status(401).json({ error: 'Invalid email or password.' });
+    }
+
+    await touchUserLogin(found.id);
+    const user = await getUserById(found.id);
+    const progress = await getProgress(user.id);
+    const token = createSessionToken(user);
+
+    return res.status(200).json({ token, user, progress });
+  } catch (err) {
+    console.error('Login error:', err);
+    return res.status(err.statusCode || 500).json({
+      error: err.message || 'Server error while signing in.',
+    });
   }
-
-  const found = await getUserAuthByEmail(email);
-  if (!found || !verifyPassword(password, found.passwordHash)) {
-    return res.status(401).json({ error: 'Invalid email or password.' });
-  }
-
-  await touchUserLogin(found.id);
-  const user = await getUserById(found.id);
-  const progress = await getProgress(user.id);
-  const token = createSessionToken(user);
-
-  return res.status(200).json({ token, user, progress });
 }
 
 export async function handleDevAuth(req, res) {
@@ -199,12 +211,17 @@ export async function handleGetMe(req, res) {
     return res.status(401).json({ error: 'Authentication required. Please sign in again.' });
   }
 
-  const user = await getUserById(auth.sub);
-  if (!user) {
-    return res.status(404).json({ error: 'Account not found.' });
+  try {
+    const user = await getUserById(auth.sub);
+    if (!user) {
+      return res.status(404).json({ error: 'Account not found.' });
+    }
+    const progress = await getProgress(user.id);
+    return res.status(200).json({ user, progress });
+  } catch (err) {
+    console.error('GetMe error:', err);
+    return res.status(err.statusCode || 500).json({ error: err.message || 'Server error.' });
   }
-  const progress = await getProgress(user.id);
-  return res.status(200).json({ user, progress });
 }
 
 export async function handleSaveProgress(req, res) {
@@ -216,19 +233,24 @@ export async function handleSaveProgress(req, res) {
     return res.status(401).json({ error: 'Authentication required. Please sign in again.' });
   }
 
-  const user = await getUserById(auth.sub);
-  if (!user) {
-    return res.status(404).json({ error: 'Account not found.' });
-  }
+  try {
+    const user = await getUserById(auth.sub);
+    if (!user) {
+      return res.status(404).json({ error: 'Account not found.' });
+    }
 
-  const body = await getJsonBody(req);
-  const incoming = body?.progress;
-  if (!incoming || typeof incoming !== 'object') {
-    return res.status(400).json({ error: 'Missing progress payload.' });
-  }
+    const body = await getJsonBody(req);
+    const incoming = body?.progress;
+    if (!incoming || typeof incoming !== 'object') {
+      return res.status(400).json({ error: 'Missing progress payload.' });
+    }
 
-  const saved = await saveProgress(user.id, incoming);
-  return res.status(200).json({ progress: saved });
+    const saved = await saveProgress(user.id, incoming);
+    return res.status(200).json({ progress: saved });
+  } catch (err) {
+    console.error('SaveProgress error:', err);
+    return res.status(err.statusCode || 500).json({ error: err.message || 'Server error.' });
+  }
 }
 
 export async function handleResetProgress(req, res) {
@@ -240,13 +262,18 @@ export async function handleResetProgress(req, res) {
     return res.status(401).json({ error: 'Authentication required. Please sign in again.' });
   }
 
-  const user = await getUserById(auth.sub);
-  if (!user) {
-    return res.status(404).json({ error: 'Account not found.' });
-  }
+  try {
+    const user = await getUserById(auth.sub);
+    if (!user) {
+      return res.status(404).json({ error: 'Account not found.' });
+    }
 
-  const reset = await resetProgress(user.id);
-  return res.status(200).json({ progress: reset });
+    const reset = await resetProgress(user.id);
+    return res.status(200).json({ progress: reset });
+  } catch (err) {
+    console.error('ResetProgress error:', err);
+    return res.status(err.statusCode || 500).json({ error: err.message || 'Server error.' });
+  }
 }
 
 export async function handleTts(req, res) {
